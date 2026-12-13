@@ -149,3 +149,66 @@ struct Progress: Codable {
         videoSeenAt = (try? c.decode([String: Double].self, forKey: .videoSeenAt)) ?? [:]
     }
 }
+
+// MARK: - 条文图解（图表化标注，不改原文）
+struct DiagItem: Codable, Identifiable {
+    let no: String
+    let chap: String
+    let text: String
+    let sx: String        // 六经：太阳/阳明/少阳/太阴/少阴/厥阴（金匮为空）
+    let wei: String       // 病位：表 / 半表半里 / 里（金匮按篇给上中下焦）
+    let xing: String      // 病性：阳 / 阴（金匮为空）
+    let signs: [String]   // 症状词
+    let fang: String      // 方名，空=无方
+    let treat: String     // 治法
+    let zhuzhi: Bool      // 是否「××汤主之」
+    let marks: [String]   // 提纲 / 主之 / 宜 / 禁忌 / 死证
+
+    var id: String { chap + "#" + no }
+
+    /// 「太阳 · 表火」这类短标签
+    var loc: String {
+        if !sx.isEmpty { return "\(sx) · \(wei)·\(xing)" }
+        return wei
+    }
+}
+
+struct DiagGang: Codable, Identifiable {
+    let no: String
+    let text: String
+    var id: String { no }
+}
+
+struct DiagOverview: Codable, Identifiable {
+    let sx: String
+    let wei: String
+    let xing: String
+    let count: Int
+    let gang: [DiagGang]
+    let fangs: [String]
+    var id: String { sx }
+}
+
+// MARK: - 方剂剂量（图解用）
+struct DoseItem: Codable, Identifiable {
+    let h: String        // 药名
+    let raw: String      // 原文用量，如「三两」「12枚」
+    let v: Double        // 数量
+    let u: String        // 单位
+    let han: Double?     // 汉制折算克数
+    let jin: Double?     // 今制折算克数
+    let note: String     // 原注（去皮、炙、擘…）
+    let cat: String      // 药性分类
+    let eff: String      // 功效（有就显示）
+
+    var id: String { h + raw }
+}
+
+struct FangDose: Codable, Identifiable {
+    let n: String
+    let src: String
+    let comp: String
+    let usage: String
+    let items: [DoseItem]
+    var id: String { n }
+}

@@ -35,6 +35,7 @@ struct HomeView: View {
                     header
                     statsCard
                     quickEntry
+                    diagramCard
                     planCard
                     courseRow
                 }
@@ -63,6 +64,48 @@ struct HomeView: View {
                 .padding(.top, 8)
         }
         .padding(.top, 8)
+    }
+
+
+    // 图解入口
+    private var diagramCard: some View {
+        NavigationLink(destination: DiagramHomeView()) {
+            HStack(spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Theme.goldSoft)
+                        .frame(width: 46, height: 46)
+                    Image(systemName: "square.grid.3x3.fill")
+                        .font(.system(size: 19))
+                        .foregroundColor(Theme.gold)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("条文图解")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(Theme.text)
+                    Text("伤寒 398 · 金匮 435，一条一张图：症 → 证 → 方")
+                        .font(.system(size: 11))
+                        .foregroundColor(Theme.sub)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12))
+                    .foregroundColor(Theme.dim)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity)
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Theme.card)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(Theme.gold.opacity(0.28), lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     private var statsCard: some View {

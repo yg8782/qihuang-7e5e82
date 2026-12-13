@@ -26,6 +26,10 @@ final class Store: ObservableObject {
     @Published var courses: [Course] = []
     @Published var plan: [PlanStage] = []
     @Published var quiz: [QuizItem] = []
+    @Published var diagSH: [DiagItem] = []
+    @Published var diagJG: [DiagItem] = []
+    @Published var diagOverview: [DiagOverview] = []
+    @Published var fangDose: [FangDose] = []
 
     // 用户
     @Published var progress = Progress()
@@ -69,6 +73,10 @@ final class Store: ObservableObject {
         courses = decode([Course].self, "courses") ?? []
         plan = decode([PlanStage].self, "plan") ?? []
         quiz = decode([QuizItem].self, "quiz") ?? []
+        diagSH = decode([DiagItem].self, "diagram_sh") ?? []
+        diagJG = decode([DiagItem].self, "diagram_jg") ?? []
+        diagOverview = decode([DiagOverview].self, "diagram_overview") ?? []
+        fangDose = decode([FangDose].self, "fang_dose") ?? []
         writeBootLog("data_loaded=1")
     }
 
@@ -88,6 +96,11 @@ final class Store: ObservableObject {
             "plan=\(plan.count)",
             "quiz=\(quiz.count)",
             "bencao=\(bencao.count)",
+            "diag_sh=\(diagSH.count)",
+            "diag_jg=\(diagJG.count)",
+            "diag_gang=\(diagOverview.reduce(0) { $0 + $1.gang.count })",
+            "dose=\(fangDose.count)",
+            "dose_items=\(fangDose.reduce(0) { $0 + $1.items.count })",
             "shanghan_chap=\(shanghanChapters.count)",
             "jingui_chap=\(jinguiChapters.count)",
             "kernel=\(KernelFlag.name)"
