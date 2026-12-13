@@ -360,6 +360,18 @@ final class Store: ObservableObject {
         progress.videoPos[item.rel] ?? 0
     }
 
+    /// 在线流的进度（键是 "online:系列/集号"）
+    func posFor(_ key: String) -> Double {
+        progress.videoPos[key] ?? 0
+    }
+
+    func savePos(_ key: String, _ seconds: Double) {
+        let dur = max(1, seconds)
+        progress.videoPos[key] = dur
+        progress.videoSeenAt[key] = Date().timeIntervalSince1970
+        saveProgress()
+    }
+
     func saveVideoPos(_ item: LocalClip, _ seconds: Double) {
         let dur = max(1, seconds)
         progress.videoPos[item.rel] = dur
