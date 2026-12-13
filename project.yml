@@ -40,6 +40,7 @@ targets:
       - path: Sources/Player/KernelSettings.swift
       - path: Sources/Player/EmbeddedSubProbe.swift
       - path: Sources/Player/MetalLayer.swift
+      - path: Sources/Player/QHGuard.swift
       - path: Resources
         buildPhase: resources
     dependencies:

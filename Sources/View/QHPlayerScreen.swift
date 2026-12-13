@@ -98,12 +98,15 @@ struct QHPlayerScreen: View {
         .statusBarHidden(true)
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
+            PlayGuard.enterPlayer()
+            QHTrace.mark("player-open", clip.rel)
             findSubtitles()
         }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
             savePosition()
             bridge.controller?.shutdown()
+            PlayGuard.leavePlayer()
         }
         .onReceive(Timer.publish(every: 5, on: .main, in: .common).autoconnect()) { _ in
             if !st.paused { savePosition() }

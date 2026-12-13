@@ -135,7 +135,10 @@ struct QihuangApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(store)
-                .onAppear { store.markUIReady() }
+                .onAppear {
+                    PlayGuard.evaluateOnBoot()
+                    store.markUIReady()
+                }
                 .preferredColorScheme(.dark)
                 .tint(Theme.gold)
         }
