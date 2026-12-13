@@ -1,0 +1,95 @@
+name: Build Qihuang IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 环境版本
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          sw_vers
+
+      - name: 安装 xcodegen
+        run: |
+          set -e
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: 生成 Xcode 工程
+        run: |
+          set -e
+          xcodegen generate --spec project.yml
+          echo "---- 源文件 ----"
+          echo "磁盘 swift: $(find Sources -name '*.swift' | wc -l | tr -d ' ')"
+          echo "project.yml 登记: $(grep -c 'path: Sources/' project.yml | tr -d ' ')"
+          echo "---- 资源 ----"
+          ls -la Resources | head -20
+          echo "版本: $(grep -m1 'MARKETING_VERSION' project.yml)"
+
+      - name: 编译 arm64 Release
+        run: |
+          set -e
+          set +e
+          xcodebuild \
+            -project Qihuang.xcodeproj \
+            -scheme Qihuang \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath "$GITHUB_WORKSPACE/build" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            -quiet build > /tmp/build.log 2>&1
+          RC=$?
+          echo "编译退出码: $RC"
+          if [ "$RC" -ne 0 ]; then
+            echo "==== 错误行 ===="
+            grep -E "error:" /tmp/build.log | sed "s#$GITHUB_WORKSPACE/##g" | sort -u | head -50
+            echo "==== 日志尾部 ===="
+            tail -40 /tmp/build.log
+            exit 1
+          fi
+          echo "编译通过"
+          APP=$(find "$GITHUB_WORKSPACE/build/Build/Products/Release-iphoneos" -maxdepth 1 -name "*.app" | head -1)
+          echo "app: $APP"
+          echo "产物架构: $(lipo -archs "$APP/Qihuang" 2>/dev/null)"
+          echo "包内资源:"; ls "$APP" | head -30
+
+      - name: 打包 ipa
+        run: |
+          set -e
+          APP=$(find "$GITHUB_WORKSPACE/build/Build/Products/Release-iphoneos" -maxdepth 1 -name "*.app" | head -1)
+          test -n "$APP"
+          rm -rf Payload Qihuang.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry Qihuang.ipa Payload
+          rm -rf Payload
+          ls -lh Qihuang.ipa
+          echo "---- Info.plist 关键项 ----"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist" || true
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist" || true
+          /usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP/Info.plist" || true
+          echo "---- 内置数据文件 ----"
+          ls -la "$APP"/*.json 2>/dev/null | wc -l
+          for f in shanghan jingui fang herbs quiz courses fangge plan bencao; do
+            if [ -f "$APP/$f.json" ]; then echo "  ✓ $f.json $(stat -f%z "$APP/$f.json") B"; else echo "  ✗ 缺 $f.json"; fi
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Qihuang-ipa
+          path: Qihuang.ipa
+          retention-days: 5
