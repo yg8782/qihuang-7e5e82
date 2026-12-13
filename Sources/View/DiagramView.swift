@@ -1,42 +1,5 @@
 import SwiftUI
 
-// MARK: - 自动换行布局（症状胶囊用）
-struct FlowLayout: Layout {
-    var spacing: CGFloat = 6
-    var lineSpacing: CGFloat = 6
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
-        let maxW = proposal.width ?? 320
-        var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0
-        for v in subviews {
-            let s = v.sizeThatFits(.unspecified)
-            if x + s.width > maxW && x > 0 {
-                x = 0
-                y += rowH + lineSpacing
-                rowH = 0
-            }
-            x += s.width + spacing
-            rowH = max(rowH, s.height)
-        }
-        return CGSize(width: maxW, height: y + rowH)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
-        var x = bounds.minX, y = bounds.minY, rowH: CGFloat = 0
-        for v in subviews {
-            let s = v.sizeThatFits(.unspecified)
-            if x + s.width > bounds.maxX && x > bounds.minX {
-                x = bounds.minX
-                y += rowH + lineSpacing
-                rowH = 0
-            }
-            v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(s))
-            x += s.width + spacing
-            rowH = max(rowH, s.height)
-        }
-    }
-}
-
 // MARK: - 六经八纲九宫格
 struct LiuJingGrid: View {
     var highlight: String = ""
@@ -308,95 +271,114 @@ struct LiuJingDetailView: View {
         return m
     }
 
+    private func choose(_ s: String) { pick = s }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                LiuJingGrid(highlight: pick, counts: counts) { s in
-                    pick = s
-                }
-
-                if let o = cur {
-                    GoldCard {
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                Text(o.sx)
-                                    .font(.system(size: 22, weight: .bold))
-                                    .foregroundColor(Theme.gold)
-                                Text("\(o.wei) · \(o.xing)")
-                                    .font(.system(size: 12))
-                                    .foregroundColor(Theme.sub)
-                                    .padding(.horizontal, 8).padding(.vertical, 3)
-                                    .background(Theme.card2)
-                                    .clipShape(Capsule())
-                                Spacer()
-                                Text("\(o.count) 条")
-                                    .font(.system(size: 12))
-                                    .foregroundColor(Theme.dim)
-                            }
-
-                            if !o.gang.isEmpty {
-                                Text("提纲")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundColor(Theme.dim)
-                                ForEach(o.gang) { g in
-                                    HStack(alignment: .top, spacing: 8) {
-                                        Text(g.no)
-                                            .font(.system(size: 10))
-                                            .foregroundColor(Theme.gold)
-                                            .frame(minWidth: 22, alignment: .leading)
-                                        Text(g.text)
-                                            .font(.system(size: 14))
-                                            .foregroundColor(Theme.text)
-                                            .lineSpacing(5)
-                                    }
-                                    .padding(10)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(Theme.bg2)
-                                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                                }
-                            }
-
-                            if !o.fangs.isEmpty {
-                                Text("这一经的主方")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundColor(Theme.dim)
-                                FlowLayout(spacing: 6, lineSpacing: 6) {
-                                    ForEach(o.fangs, id: \.self) { f in
-                                        Text(f)
-                                            .font(.system(size: 12))
-                                            .foregroundColor(Theme.gold)
-                                            .padding(.horizontal, 10).padding(.vertical, 5)
-                                            .background(Theme.goldSoft)
-                                            .clipShape(Capsule())
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                NavigationLink(destination: DiagListView(kind: .sh, onlySX: pick)) {
-                    HStack {
-                        Text("只看 \(pick) 的条文")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundColor(Theme.gold)
-                        Spacer()
-                        Image(systemName: "arrow.right")
-                            .font(.system(size: 12))
-                            .foregroundColor(Theme.gold)
-                    }
-                    .padding(14)
-                    .frame(maxWidth: .infinity)
-                    .background(Theme.goldSoft)
-                    .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-                }
-                .buttonStyle(.plain)
+                LiuJingGrid(highlight: pick, counts: counts, onTap: { s in choose(s) })
+                overviewCard
+                goList
             }
             .padding(16)
         }
         .background(Theme.bg)
         .navigationTitle("六经八纲")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder
+    private var overviewCard: some View {
+        if let o = cur {
+            GoldCard {
+                VStack(alignment: .leading, spacing: 10) {
+                    headerRow(o)
+                    if !o.gang.isEmpty { gangBlock(o) }
+                    if !o.fangs.isEmpty { fangBlock(o) }
+                }
+            }
+        }
+    }
+
+    private func headerRow(_ o: DiagOverview) -> some View {
+        HStack(spacing: 8) {
+            Text(o.sx)
+                .font(.system(size: 22, weight: .bold))
+                .foregroundColor(Theme.gold)
+            Text(o.wei + " · " + o.xing)
+                .font(.system(size: 12))
+                .foregroundColor(Theme.sub)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Theme.card2)
+                .clipShape(Capsule())
+            Spacer()
+            Text("\(o.count) 条")
+                .font(.system(size: 12))
+                .foregroundColor(Theme.dim)
+        }
+    }
+
+    private func gangBlock(_ o: DiagOverview) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("提纲")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(Theme.dim)
+            ForEach(o.gang) { g in
+                HStack(alignment: .top, spacing: 8) {
+                    Text(g.no)
+                        .font(.system(size: 10))
+                        .foregroundColor(Theme.gold)
+                        .frame(minWidth: 22, alignment: .leading)
+                    Text(g.text)
+                        .font(.system(size: 14))
+                        .foregroundColor(Theme.text)
+                        .lineSpacing(5)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.bg2)
+                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            }
+        }
+    }
+
+    private func fangBlock(_ o: DiagOverview) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("这一经的主方")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(Theme.dim)
+            FlowLayout(spacing: 6) {
+                ForEach(o.fangs, id: \.self) { f in
+                    Text(f)
+                        .font(.system(size: 12))
+                        .foregroundColor(Theme.gold)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Theme.goldSoft)
+                        .clipShape(Capsule())
+                }
+            }
+        }
+    }
+
+    private var goList: some View {
+        NavigationLink(destination: DiagListView(kind: .sh, onlySX: pick)) {
+            HStack {
+                Text("只看 \(pick) 的条文")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(Theme.gold)
+                Spacer()
+                Image(systemName: "arrow.right")
+                    .font(.system(size: 12))
+                    .foregroundColor(Theme.gold)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity)
+            .background(Theme.goldSoft)
+            .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -521,8 +503,6 @@ struct DiagDetailView: View {
     let item: DiagItem
     let kind: DiagListView.DPack
 
-    @State private var showFang = false
-
     private var fangItem: FangItem? {
         guard !item.fang.isEmpty else { return nil }
         return store.fangs.first { $0.name == item.fang }
@@ -531,158 +511,10 @@ struct DiagDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                // 原文
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 8) {
-                        Text(item.no)
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(Theme.gold)
-                            .padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(Theme.goldSoft)
-                            .clipShape(Capsule())
-                        Text(item.chap)
-                            .font(.system(size: 11))
-                            .foregroundColor(Theme.sub)
-                        Spacer()
-                        ForEach(item.marks, id: \.self) { m in
-                            Text(m)
-                                .font(.system(size: 9, weight: .semibold))
-                                .foregroundColor(m == "提纲" ? Theme.bg : Theme.sub)
-                                .padding(.horizontal, 6).padding(.vertical, 2)
-                                .background(m == "提纲" ? Theme.gold : Theme.card2)
-                                .clipShape(Capsule())
-                        }
-                    }
-                    Text(item.text)
-                        .font(.system(size: 19, weight: .regular, design: .serif))
-                        .foregroundColor(Theme.text)
-                        .lineSpacing(9)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.card)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-
-                // 图解
-                VStack(alignment: .leading, spacing: 0) {
-                    FlowStage(tag: "症") {
-                        VStack(alignment: .leading, spacing: 8) {
-                            if item.signs.isEmpty {
-                                Text("这条没有明确症状词，多是论述或治则。")
-                                    .font(.system(size: 12))
-                                    .foregroundColor(Theme.dim)
-                            } else {
-                                FlowLayout(spacing: 6, lineSpacing: 6) {
-                                    ForEach(item.signs, id: \.self) { s in
-                                        Text(s)
-                                            .font(.system(size: 12))
-                                            .foregroundColor(Theme.text)
-                                            .padding(.horizontal, 9).padding(.vertical, 4)
-                                            .background(Theme.card2)
-                                            .overlay(Capsule().stroke(Theme.line, lineWidth: 1))
-                                            .clipShape(Capsule())
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    FlowStage(tag: "证") {
-                        VStack(alignment: .leading, spacing: 8) {
-                            if kind == .sh && !item.sx.isEmpty {
-                                Text("\(item.sx) · \(item.wei) · \(item.xing)")
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundColor(Theme.gold)
-                                LiuJingGrid(highlight: item.sx, showCounts: false, compact: true)
-                                Text(whyText)
-                                    .font(.system(size: 11))
-                                    .foregroundColor(Theme.sub)
-                                    .lineSpacing(3)
-                            } else {
-                                Text(item.wei)
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundColor(Theme.gold)
-                                Text("金匮按篇分病位，篇名即病类：\(item.chap)。")
-                                    .font(.system(size: 11))
-                                    .foregroundColor(Theme.sub)
-                            }
-                        }
-                    }
-
-                    FlowStage(tag: "治", isLast: true) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            if item.fang.isEmpty {
-                                Text("本条不给方，属论述、辨别或禁忌条文。")
-                                    .font(.system(size: 12))
-                                    .foregroundColor(Theme.dim)
-                            } else {
-                                HStack(spacing: 8) {
-                                    NavigationLink(destination: FangDiagramView(name: item.fang)) {
-                                        HStack(spacing: 4) {
-                                            Text(item.fang)
-                                                .font(.system(size: 17, weight: .bold))
-                                                .foregroundColor(Theme.gold)
-                                            Image(systemName: "chart.bar.doc.horizontal")
-                                                .font(.system(size: 11))
-                                                .foregroundColor(Theme.gold.opacity(0.75))
-                                        }
-                                    }
-                                    .buttonStyle(.plain)
-                                    if item.zhuzhi {
-                                        Text("主之")
-                                            .font(.system(size: 9, weight: .semibold))
-                                            .foregroundColor(Theme.bg)
-                                            .padding(.horizontal, 6).padding(.vertical, 2)
-                                            .background(Theme.gold)
-                                            .clipShape(Capsule())
-                                    }
-                                }
-                                if !item.treat.isEmpty {
-                                    Text(item.treat)
-                                        .font(.system(size: 13))
-                                        .foregroundColor(Theme.text)
-                                }
-                                if let f = fangItem {
-                                    Text(f.comp)
-                                        .font(.system(size: 12))
-                                        .foregroundColor(Theme.sub)
-                                        .lineSpacing(4)
-                                }
-                            }
-                        }
-                    }
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.card)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-
-                if let f = fangItem, !f.usage.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("煎服法")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(Theme.gold)
-                        Text(f.usage)
-                            .font(.system(size: 13))
-                            .foregroundColor(Theme.sub)
-                            .lineSpacing(5)
-                    }
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.card)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }
-
-                if store.progress.recited["shanghan#\(item.no)"] == true {
-                    HStack(spacing: 6) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundColor(Theme.green)
-                        Text("已标记会背")
-                            .font(.system(size: 12))
-                            .foregroundColor(Theme.green)
-                    }
-                }
+                originalCard
+                flowCard
+                usageCard
+                doneBadge
             }
             .padding(16)
         }
@@ -691,10 +523,196 @@ struct DiagDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    /// 为什么落这一格
+    // MARK: 原文
+    private var originalCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            originalHead
+            Text(item.text)
+                .font(.system(size: 19, design: .serif))
+                .foregroundColor(Theme.text)
+                .lineSpacing(9)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private var originalHead: some View {
+        HStack(spacing: 8) {
+            Text(item.no)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundColor(Theme.gold)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Theme.goldSoft)
+                .clipShape(Capsule())
+            Text(item.chap)
+                .font(.system(size: 11))
+                .foregroundColor(Theme.sub)
+            Spacer()
+            ForEach(item.marks, id: \.self) { m in
+                markTag(m)
+            }
+        }
+    }
+
+    private func markTag(_ m: String) -> some View {
+        let on = (m == "提纲")
+        return Text(m)
+            .font(.system(size: 9, weight: .semibold))
+            .foregroundColor(on ? Theme.bg : Theme.sub)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(on ? Theme.gold : Theme.card2)
+            .clipShape(Capsule())
+    }
+
+    // MARK: 图解
+    private var flowCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            FlowStage(tag: "症") { signBlock }
+            FlowStage(tag: "证") { locBlock }
+            FlowStage(tag: "治", isLast: true) { treatBlock }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    @ViewBuilder
+    private var signBlock: some View {
+        if item.signs.isEmpty {
+            Text("这条没有明确症状词，多是论述或治则。")
+                .font(.system(size: 12))
+                .foregroundColor(Theme.dim)
+        } else {
+            FlowLayout(spacing: 6) {
+                ForEach(item.signs, id: \.self) { s in
+                    Text(s)
+                        .font(.system(size: 12))
+                        .foregroundColor(Theme.text)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Theme.card2)
+                        .clipShape(Capsule())
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var locBlock: some View {
+        if kind == .sh && !item.sx.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(item.sx + " · " + item.wei + " · " + item.xing)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(Theme.gold)
+                LiuJingGrid(highlight: item.sx, showCounts: false, compact: true)
+                Text(whyText)
+                    .font(.system(size: 11))
+                    .foregroundColor(Theme.sub)
+                    .lineSpacing(3)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(item.wei)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(Theme.gold)
+                Text("金匮按篇分病位，篇名即病类：" + item.chap)
+                    .font(.system(size: 11))
+                    .foregroundColor(Theme.sub)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var treatBlock: some View {
+        if item.fang.isEmpty {
+            Text("本条不给方，属论述、辨别或禁忌条文。")
+                .font(.system(size: 12))
+                .foregroundColor(Theme.dim)
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                fangNameRow
+                if !item.treat.isEmpty {
+                    Text(item.treat)
+                        .font(.system(size: 13))
+                        .foregroundColor(Theme.text)
+                }
+                if let f = fangItem {
+                    Text(f.comp)
+                        .font(.system(size: 12))
+                        .foregroundColor(Theme.sub)
+                        .lineSpacing(4)
+                }
+            }
+        }
+    }
+
+    private var fangNameRow: some View {
+        HStack(spacing: 8) {
+            NavigationLink(destination: FangDiagramView(name: item.fang)) {
+                HStack(spacing: 4) {
+                    Text(item.fang)
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundColor(Theme.gold)
+                    Image(systemName: "chart.bar.doc.horizontal")
+                        .font(.system(size: 11))
+                        .foregroundColor(Theme.gold.opacity(0.75))
+                }
+            }
+            .buttonStyle(.plain)
+            if item.zhuzhi {
+                Text("主之")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundColor(Theme.bg)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Theme.gold)
+                    .clipShape(Capsule())
+            }
+        }
+    }
+
+    // MARK: 煎服法
+    @ViewBuilder
+    private var usageCard: some View {
+        if let f = fangItem, !f.usage.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("煎服法")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Theme.gold)
+                Text(f.usage)
+                    .font(.system(size: 13))
+                    .foregroundColor(Theme.sub)
+                    .lineSpacing(5)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.card)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+    }
+
+    @ViewBuilder
+    private var doneBadge: some View {
+        if store.progress.recited["shanghan#" + item.no] == true {
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundColor(Theme.green)
+                Text("已标记会背")
+                    .font(.system(size: 12))
+                    .foregroundColor(Theme.green)
+            }
+        }
+    }
+
     private var whyText: String {
         var parts: [String] = []
-        parts.append("病位：\(item.wei)；病性：\(item.xing)")
+        parts.append("病位：" + item.wei + "；病性：" + item.xing)
         if item.marks.contains("提纲") {
             parts.append("提纲证——这一经的基本面貌")
         }
@@ -710,4 +728,3 @@ struct DiagDetailView: View {
         return parts.joined(separator: " · ")
     }
 }
-
