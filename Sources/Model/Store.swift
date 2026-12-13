@@ -22,7 +22,7 @@ final class Store: ObservableObject {
     // 缓存
     private var chapterCache: [(String, [SHItem])] = []
     private var jgChapterCache: [(String, [JGItem])] = []
-    private var packCache: [ReciteKind: RecitePack] = [:]
+    var packCache: [ReciteKind: RecitePack] = [:]
 
     init() {
         loadContent()
