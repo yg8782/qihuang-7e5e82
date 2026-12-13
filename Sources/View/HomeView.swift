@@ -223,6 +223,37 @@ struct HomeView: View {
     private var courseRow: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader(title: "名家讲座", sub: "胡希恕 · 倪海厦 · 教材课")
+
+            NavigationLink(destination: LessonVideoView()) {
+                HStack(spacing: 11) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Theme.goldSoft)
+                            .frame(width: 42, height: 42)
+                        Image(systemName: "play.rectangle.fill")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundColor(Theme.gold)
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("视频课程 · 点开就播")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(Theme.text)
+                        Text("倪海厦《人纪》· 胡希恕讲座 · 不用下载")
+                            .font(.system(size: 11))
+                            .foregroundColor(Theme.dim)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(Theme.dim)
+                }
+                .padding(12)
+                .background(Theme.card)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            .buttonStyle(.plain)
+
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
                     ForEach(featuredCourses) { c in

@@ -61,6 +61,12 @@ struct MeView: View {
                     .background(Theme.card)
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
 
+                    NavigationLink(destination: LessonVideoView()) {
+                        row(icon: "play.rectangle.fill", title: "视频课程",
+                            sub: "倪海厦 · 胡希恕 · 点开就播，不占空间")
+                    }
+                    .buttonStyle(.plain)
+
                     NavigationLink(destination: VideoLibraryView()) {
                         row(icon: "folder.fill", title: "离线视频",
                             sub: store.clips.isEmpty

@@ -13,8 +13,8 @@ packages:
 
 settings:
   base:
-    MARKETING_VERSION: "1.2.0"
-    CURRENT_PROJECT_VERSION: "3"
+    MARKETING_VERSION: "1.4.0"
+    CURRENT_PROJECT_VERSION: "6"
     SWIFT_VERSION: "5.0"
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Manual
@@ -28,6 +28,7 @@ targets:
       - path: Sources/App/QihuangApp.swift
       - path: Sources/Model/Models.swift
       - path: Sources/Model/Store.swift
+      - path: Sources/Model/RemoteMedia.swift
       - path: Sources/Model/QHTrace.swift
       - path: Sources/View/HomeView.swift
       - path: Sources/View/CourseView.swift
@@ -37,6 +38,7 @@ targets:
       - path: Sources/View/VideoLibraryView.swift
       - path: Sources/View/DiagramView.swift
       - path: Sources/View/FangDoseView.swift
+      - path: Sources/View/LessonVideoView.swift
       - path: Sources/View/QHPlayerScreen.swift
       - path: Sources/Player/MPVPlayerController.swift
       - path: Sources/Player/KernelSettings.swift

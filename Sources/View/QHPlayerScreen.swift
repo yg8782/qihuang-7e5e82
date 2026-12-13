@@ -36,11 +36,50 @@ struct MPVHost: UIViewControllerRepresentable {
 
 // MARK: - 播放页
 
+/// 播的是本地文件，还是在线流
+enum QHSource: Hashable {
+    case local(LocalClip)
+    case remote(RemotePlay)
+}
+
 struct QHPlayerScreen: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
 
-    let clip: LocalClip
+    let source: QHSource
+
+    init(clip: LocalClip) { self.source = .local(clip) }
+    init(remote: RemotePlay) { self.source = .remote(remote) }
+
+    /// 要播的地址：本地文件或在线直链
+    private var playURL: URL {
+        switch source {
+        case .local(let c): return store.clipURL(c)
+        case .remote(let r): return r.url
+        }
+    }
+
+    /// 进度存在哪个键下
+    private var progressKey: String {
+        switch source {
+        case .local(let c): return c.rel
+        case .remote(let r): return r.key
+        }
+    }
+
+    private var titleText: String {
+        switch source {
+        case .local(let c): return c.title
+        case .remote(let r): return r.title
+        }
+    }
+
+    private var subText: String {
+        switch source {
+        case .local(let c): return c.folder
+        case .remote(let r): return r.subtitle
+        }
+    }
 
     @StateObject private var bridge = PlayerBridge()
     @State private var controlsOn = true
@@ -66,7 +105,7 @@ struct QHPlayerScreen: View {
             Color.black.ignoresSafeArea()
 
             MPVHost(bridge: bridge,
-                    url: store.clipURL(clip),
+                    url: playURL,
                     startAt: resumePoint,
                     hardware: hardDecode)
                 .ignoresSafeArea()
@@ -99,7 +138,7 @@ struct QHPlayerScreen: View {
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
             PlayGuard.enterPlayer()
-            QHTrace.mark("player-open", clip.rel)
+            QHTrace.mark("player-open", progressKey)
             findSubtitles()
         }
         .onDisappear {
@@ -149,12 +188,12 @@ struct QHPlayerScreen: View {
             .buttonStyle(.plain)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(clip.title)
+                Text(titleText)
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(Theme.text)
                     .lineLimit(1)
-                if !clip.folder.isEmpty {
-                    Text(clip.folder)
+                if !subText.isEmpty {
+                    Text(subText)
                         .font(.system(size: 11))
                         .foregroundColor(Theme.dim)
                         .lineLimit(1)
@@ -468,7 +507,7 @@ struct QHPlayerScreen: View {
 
     /// 上次看到哪：看完的（离结尾不到 30 秒）从头上重来
     private var resumePoint: Double {
-        let p = store.videoPos(clip)
+        let p = store.posFor(progressKey)
         if duration > 60, p > duration - 30 { return 0 }
         return p > 3 ? p : 0
     }
@@ -502,13 +541,14 @@ struct QHPlayerScreen: View {
 
     private func savePosition() {
         guard duration > 1, st.time > 1 else { return }
-        store.saveVideoPos(clip, st.time)
+        store.savePos(progressKey, st.time)
     }
 
     /// 同目录里跟这个文件同名的字幕
     private func findSubtitles() {
-        let dir = store.clipURL(clip).deletingLastPathComponent()
-        let base = clip.title
+        guard case .local(let c) = source else { subFiles = []; return }
+        let dir = store.clipURL(c).deletingLastPathComponent()
+        let base = c.title
         let exts: Set<String> = ["srt", "ass", "ssa", "vtt", "sub", "idx"]
         let list = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
         subFiles = list.filter { exts.contains($0.pathExtension.lowercased()) }
