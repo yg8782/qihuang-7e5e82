@@ -2,6 +2,19 @@ import Foundation
 import SwiftUI
 import Combine
 
+/// 这一版到底链没链上播放内核——自检日志里要能看见，别靠猜
+enum KernelFlag {
+    static var name: String {
+        #if canImport(Libmpv)
+        return "libmpv"
+        #elseif canImport(MPVKit)
+        return "mpvkit"
+        #else
+        return "none"
+        #endif
+    }
+}
+
 final class Store: ObservableObject {
     // 内容
     @Published var shanghan: [SHItem] = []
@@ -56,6 +69,39 @@ final class Store: ObservableObject {
         courses = decode([Course].self, "courses") ?? []
         plan = decode([PlanStage].self, "plan") ?? []
         quiz = decode([QuizItem].self, "quiz") ?? []
+        writeBootLog("data_loaded=1")
+    }
+
+    // MARK: - 启动自检（云端模拟器读这个文件核对）
+    private func writeBootLog(_ extra: String) {
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let url = dir.appendingPathComponent("boot.log")
+        var lines = [
+            "time=\(Date())",
+            "shanghan=\(shanghan.count)",
+            "jingui=\(jingui.count)",
+            "fang=\(fangs.count)",
+            "herbcat=\(herbCats.count)",
+            "herb=\(herbCats.reduce(0) { $0 + $1.items.count })",
+            "fangge=\(fangge.count)",
+            "courses=\(courses.count)",
+            "plan=\(plan.count)",
+            "quiz=\(quiz.count)",
+            "bencao=\(bencao.count)",
+            "shanghan_chap=\(shanghanChapters.count)",
+            "jingui_chap=\(jinguiChapters.count)",
+            "kernel=\(KernelFlag.name)"
+        ]
+        lines.append(extra)
+        try? lines.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    /// 界面真正起来了才写这一行；模拟器上没这一行就说明 UI 崩了
+    func markUIReady() {
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let url = dir.appendingPathComponent("boot.log")
+        let prev = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        try? (prev + "\nui_ready=1").write(to: url, atomically: true, encoding: .utf8)
     }
 
     // MARK: - 分组
@@ -161,56 +207,167 @@ final class Store: ObservableObject {
     }
 
     // MARK: - 本地视频
+
+    /// 认得的视频 / 音频封装。mpv 内核全吃，列在这里的是「扫进来」的范围
+    static let videoExts: Set<String> = [
+        "mp4","mov","m4v","mkv","avi","rmvb","rm","flv","wmv","ts","m2ts","mts",
+        "webm","mpg","mpeg","3gp","ogv","vob","asf","f4v","divx","dat","iso",
+        "mp3","m4a","aac","flac","wav","opus","ogg","wma","ape"
+    ]
+
+    /// 用户放视频的地方。开了文件共享，所以在「文件 → 我的 iPad → 岐黄 → 视频」里
+    /// 直接拖文件夹进来就行，不用在 App 里一个个导。
     var mediaDir: URL {
-        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Media", isDirectory: true)
-        if !FileManager.default.fileExists(atPath: dir.path) {
-            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let dir = docs.appendingPathComponent("视频", isDirectory: true)
+        let fm = FileManager.default
+        if !fm.fileExists(atPath: dir.path) {
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         }
+        migrateLegacyMedia(into: dir)
         return dir
     }
 
+    /// 旧版把文件放在 Documents/Media，直接扫不到了。第一次进来整份搬过来，
+    /// 用户升级完之后原来的片子还在。
+    private func migrateLegacyMedia(into dir: URL) {
+        let fm = FileManager.default
+        let legacy = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Media", isDirectory: true)
+        guard fm.fileExists(atPath: legacy.path) else { return }
+        let items = (try? fm.contentsOfDirectory(at: legacy, includingPropertiesForKeys: nil)) ?? []
+        for u in items {
+            let dest = dir.appendingPathComponent(u.lastPathComponent)
+            if !fm.fileExists(atPath: dest.path) {
+                try? fm.moveItem(at: u, to: dest)
+            }
+        }
+        try? fm.removeItem(at: legacy)
+    }
+
+    /// 递归扫「视频」目录下所有层级，按文件夹自动成组
     func scanClips() {
-        let dir = mediaDir
-        let keys: [URLResourceKey] = [.fileSizeKey, .isRegularFileKey]
-        guard let list = try? FileManager.default.contentsOfDirectory(
-            at: dir, includingPropertiesForKeys: keys) else {
+        let fm = FileManager.default
+        let root = mediaDir
+        let keys: [URLResourceKey] = [.fileSizeKey, .isRegularFileKey, .isDirectoryKey]
+        guard let en = fm.enumerator(at: root, includingPropertiesForKeys: keys,
+                                     options: [.skipsHiddenFiles]) else {
             clips = []
             return
         }
         var out: [LocalClip] = []
-        for u in list {
+        let rootPath = root.standardizedFileURL.path
+        for case let u as URL in en {
             let v = try? u.resourceValues(forKeys: Set(keys))
-            let size = Int64(v?.fileSize ?? 0)
-            out.append(LocalClip(file: u.lastPathComponent, size: size))
+            guard v?.isRegularFile == true else { continue }
+            let ext = u.pathExtension.lowercased()
+            guard Self.videoExts.contains(ext) else { continue }
+            let full = u.standardizedFileURL.path
+            var rel = full.hasPrefix(rootPath) ? String(full.dropFirst(rootPath.count)) : u.lastPathComponent
+            if rel.hasPrefix("/") { rel.removeFirst() }
+            out.append(LocalClip(rel: rel, size: Int64(v?.fileSize ?? 0)))
         }
-        clips = out.sorted { $0.file.localizedStandardCompare($1.file) == .orderedAscending }
+        clips = out.sorted(by: LocalClip.naturalSort)
+        writeBootLog("data_loaded=1\nclips=\(clips.count)\nvideo_ext=\(Self.videoExts.count)")
     }
 
-    func importClip(from url: URL) -> String? {
-        let gotAccess = url.startAccessingSecurityScopedResource()
-        defer { if gotAccess { url.stopAccessingSecurityScopedResource() } }
-        let name = url.lastPathComponent
-        let dest = mediaDir.appendingPathComponent(name)
-        do {
-            if FileManager.default.fileExists(atPath: dest.path) {
-                try FileManager.default.removeItem(at: dest)
-            }
-            try FileManager.default.copyItem(at: url, to: dest)
-            scanClips()
-            return nil
-        } catch {
-            return error.localizedDescription
+    /// 按课程 / 系列分组
+    var clipGroups: [(name: String, items: [LocalClip])] {
+        var order: [String] = []
+        var map: [String: [LocalClip]] = [:]
+        for c in clips {
+            if map[c.group] == nil { order.append(c.group) }
+            map[c.group, default: []].append(c)
         }
+        return order.map { (name: $0, items: map[$0] ?? []) }
+    }
+
+    /// 这个课程名下有没有本地文件（课程页据此显示「本地已有」）
+    func clipCount(courseTitle: String) -> Int {
+        clips.filter { $0.group.contains(courseTitle) || courseTitle.contains($0.group) }.count
+    }
+
+    func clips(inCourse title: String) -> [LocalClip] {
+        clips.filter { $0.group.contains(title) || title.contains($0.group) }
+    }
+
+    /// 导入（支持多选、也支持整个文件夹）。大文件复制走后台，别把界面按死。
+    @discardableResult
+    func importClips(from urls: [URL]) -> String? {
+        let fm = FileManager.default
+        let dest = mediaDir
+        var firstError: String?
+        for u in urls {
+            let gotAccess = u.startAccessingSecurityScopedResource()
+            defer { if gotAccess { u.stopAccessingSecurityScopedResource() } }
+
+            var isDir: ObjCBool = false
+            guard fm.fileExists(atPath: u.path, isDirectory: &isDir) else { continue }
+
+            if isDir.boolValue {
+                // 整个文件夹拖进来：保留里面的层级
+                let name = u.lastPathComponent
+                let target = dest.appendingPathComponent(name, isDirectory: true)
+                do {
+                    if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
+                    try fm.copyItem(at: u, to: target)
+                } catch {
+                    firstError = firstError ?? error.localizedDescription
+                }
+            } else {
+                let target = dest.appendingPathComponent(u.lastPathComponent)
+                do {
+                    if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
+                    try fm.copyItem(at: u, to: target)
+                } catch {
+                    firstError = firstError ?? error.localizedDescription
+                }
+            }
+        }
+        scanClips()
+        return firstError
     }
 
     func deleteClip(_ item: LocalClip) {
-        let u = mediaDir.appendingPathComponent(item.file)
-        try? FileManager.default.removeItem(at: u)
+        try? FileManager.default.removeItem(at: clipURL(item))
+        progress.videoPos.removeValue(forKey: item.rel)
+        progress.videoSeenAt.removeValue(forKey: item.rel)
+        saveProgress()
         scanClips()
     }
 
     func clipURL(_ item: LocalClip) -> URL {
-        mediaDir.appendingPathComponent(item.file)
+        mediaDir.appendingPathComponent(item.rel)
+    }
+
+    // MARK: - 播放进度
+
+    /// 上次看到第几秒（没看过返回 0）
+    func videoPos(_ item: LocalClip) -> Double {
+        progress.videoPos[item.rel] ?? 0
+    }
+
+    func saveVideoPos(_ item: LocalClip, _ seconds: Double) {
+        let dur = max(1, seconds)
+        progress.videoPos[item.rel] = dur
+        progress.videoSeenAt[item.rel] = Date().timeIntervalSince1970
+        saveProgress()
+    }
+
+    /// 看完的比例 0…1（列表上那条细进度条用）
+    func videoWatched(_ item: LocalClip, duration: Double) -> Double {
+        guard duration > 1 else { return 0 }
+        return min(1, max(0, videoPos(item) / duration))
+    }
+
+    /// 最近在看的（按观看时间倒序）
+    var recentClips: [LocalClip] {
+        clips.filter { progress.videoSeenAt[$0.rel] != nil }
+            .sorted { (progress.videoSeenAt[$0.rel] ?? 0) > (progress.videoSeenAt[$1.rel] ?? 0) }
+    }
+
+    /// 本地视频总占用
+    var clipsTotalSize: Int64 {
+        clips.reduce(0) { $0 + $1.size }
     }
 }

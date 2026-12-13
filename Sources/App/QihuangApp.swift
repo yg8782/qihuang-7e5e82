@@ -135,6 +135,7 @@ struct QihuangApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(store)
+                .onAppear { store.markUIReady() }
                 .preferredColorScheme(.dark)
                 .tint(Theme.gold)
         }

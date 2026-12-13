@@ -6,10 +6,15 @@ options:
   createIntermediateGroups: true
   groupSortPosition: top
 
+packages:
+  MPVKit:
+    url: https://github.com/mpvkit/MPVKit.git
+    branch: main
+
 settings:
   base:
-    MARKETING_VERSION: "1.0.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "1.1.0"
+    CURRENT_PROJECT_VERSION: "2"
     SWIFT_VERSION: "5.0"
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Manual
@@ -23,13 +28,23 @@ targets:
       - path: Sources/App/QihuangApp.swift
       - path: Sources/Model/Models.swift
       - path: Sources/Model/Store.swift
+      - path: Sources/Model/QHTrace.swift
       - path: Sources/View/HomeView.swift
       - path: Sources/View/CourseView.swift
       - path: Sources/View/ReciteView.swift
       - path: Sources/View/QuizView.swift
       - path: Sources/View/MeView.swift
+      - path: Sources/View/VideoLibraryView.swift
+      - path: Sources/View/QHPlayerScreen.swift
+      - path: Sources/Player/MPVPlayerController.swift
+      - path: Sources/Player/KernelSettings.swift
+      - path: Sources/Player/EmbeddedSubProbe.swift
+      - path: Sources/Player/MetalLayer.swift
       - path: Resources
         buildPhase: resources
+    dependencies:
+      - package: MPVKit
+        product: MPVKit-GPL
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.zaka.qihuang

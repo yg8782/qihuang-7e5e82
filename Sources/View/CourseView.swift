@@ -109,6 +109,7 @@ struct CourseDetail: View {
     let course: Course
     @State private var webURL: URL?
     @State private var showLocal = false
+    @State private var playingLocal: LocalClip?
 
     var body: some View {
         ScrollView {
@@ -165,9 +166,17 @@ struct CourseDetail: View {
                                     .foregroundColor(Theme.text)
                                     .multilineTextAlignment(.leading)
                                 Spacer(minLength: 6)
-                                Image(systemName: "play.circle")
+                                if i < localClips.count {
+                                    Text("本地")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .foregroundColor(Theme.bg)
+                                        .padding(.horizontal, 5).padding(.vertical, 2)
+                                        .background(Theme.gold)
+                                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                                }
+                                Image(systemName: i < localClips.count ? "play.circle.fill" : "play.circle")
                                     .font(.system(size: 16))
-                                    .foregroundColor(Theme.dim)
+                                    .foregroundColor(i < localClips.count ? Theme.gold : Theme.dim)
                             }
                             .padding(.horizontal, 13).padding(.vertical, 11)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -179,12 +188,14 @@ struct CourseDetail: View {
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
-                    SectionHeader(title: "自己的课程文件")
-                    Text("手上已有的视频（mp4、mov、m4v、mp3）可以导进来，跟这套课的目录对着看。")
+                    SectionHeader(title: "离线视频")
+                    Text(localClips.isEmpty
+                         ? "把这一门课的文件夹导进来（mkv、avi、rmvb 都能播），上面每一讲会标出「本地」，点开就不走网络。"
+                         : "这一门本地已有 \(localClips.count) 集，标着「本地」的那几讲直接在本机播，不联网。")
                         .font(.system(size: 12.5))
                         .foregroundColor(Theme.sub)
                         .fixedSize(horizontal: false, vertical: true)
-                    ThinButton(title: "打开本地片库", icon: "folder") { showLocal = true }
+                    ThinButton(title: localClips.isEmpty ? "去导入课程视频" : "管理离线视频", icon: "folder") { showLocal = true }
                 }
                 .padding(.top, 4)
             }
@@ -199,11 +210,25 @@ struct CourseDetail: View {
             WebSheet(url: t.url)
         }
         .sheet(isPresented: $showLocal) {
-            NavigationStack { LocalMediaView() }
+            NavigationStack { VideoLibraryView() }
+        }
+        .fullScreenCover(item: $playingLocal) { c in
+            QHPlayerScreen(clip: c)
         }
     }
 
+    /// 这一门课在本地已有的视频（按文件夹名对上的）
+    private var localClips: [LocalClip] {
+        store.clips(inCourse: course.t)
+    }
+
     private func openChapter(_ ch: String) {
+        // 本地有这一集就先播本地的——没网也照样看
+        let idx = course.ch.firstIndex(of: ch) ?? 0
+        if idx < localClips.count {
+            playingLocal = localClips[idx]
+            return
+        }
         let kw = course.kw + " " + ch
         let enc = kw.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
         if let u = URL(string: "https://search.bilibili.com/all?keyword=" + enc) {

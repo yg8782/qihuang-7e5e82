@@ -87,11 +87,36 @@ struct QuizItem: Codable, Identifiable {
 
 // MARK: - 本地视频
 struct LocalClip: Codable, Identifiable, Hashable {
-    let file: String
+    /// 相对「视频」目录的路径，带子文件夹，例如「倪海厦/人纪-针灸/01.mp4」
+    let rel: String
     let size: Int64
-    var id: String { file }
+
+    var id: String { rel }
+
+    /// 不含扩展名的文件名
     var title: String {
-        (file as NSString).deletingPathExtension
+        (((rel as NSString).lastPathComponent) as NSString).deletingPathExtension
+    }
+
+    /// 所在文件夹（相对路径），根目录为空串
+    var folder: String {
+        let d = (rel as NSString).deletingLastPathComponent
+        return d == "." ? "" : d
+    }
+
+    var ext: String { (rel as NSString).pathExtension.lowercased() }
+
+    /// 文件夹第一段 = 课程 / 系列名。用户按课程建文件夹，这里就自动成组
+    var group: String {
+        let f = folder
+        if f.isEmpty { return "未分类" }
+        return f.split(separator: "/").first.map(String.init) ?? f
+    }
+
+    /// 排序用：文件夹在前，同文件夹内按文件名自然序（01、02、10 不会乱）
+    static func naturalSort(_ a: LocalClip, _ b: LocalClip) -> Bool {
+        if a.folder != b.folder { return a.folder.localizedStandardCompare(b.folder) == .orderedAscending }
+        return a.title.localizedStandardCompare(b.title) == .orderedAscending
     }
 }
 
@@ -104,4 +129,23 @@ struct Progress: Codable {
     var lastQuizDay: String = ""           // 最近一次刷题日期
     var dailyCount: Int = 0
     var stars: [String] = []               // 收藏课程
+    var videoPos: [String: Double] = [:]    // 本地视频看到第几秒
+    var videoSeenAt: [String: Double] = [:] // 本地视频最近观看时间（时间戳）
+
+    init() {}
+
+    /// 逐字段容错：以后往里加字段，旧的进度文件照样读得进来。
+    /// 以前是整份 decode，多一个字段就整份失败 → 用户的背诵标记和错题全清空。
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        recited = (try? c.decode([String: Bool].self, forKey: .recited)) ?? [:]
+        wrongIDs = (try? c.decode([String].self, forKey: .wrongIDs)) ?? []
+        answered = (try? c.decode(Int.self, forKey: .answered)) ?? 0
+        correct = (try? c.decode(Int.self, forKey: .correct)) ?? 0
+        lastQuizDay = (try? c.decode(String.self, forKey: .lastQuizDay)) ?? ""
+        dailyCount = (try? c.decode(Int.self, forKey: .dailyCount)) ?? 0
+        stars = (try? c.decode([String].self, forKey: .stars)) ?? []
+        videoPos = (try? c.decode([String: Double].self, forKey: .videoPos)) ?? [:]
+        videoSeenAt = (try? c.decode([String: Double].self, forKey: .videoSeenAt)) ?? [:]
+    }
 }

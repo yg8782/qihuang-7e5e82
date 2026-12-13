@@ -1,13 +1,14 @@
 name: Build Qihuang IPA
 
+permissions:
+  contents: write
+
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 45
 
     steps:
@@ -88,8 +89,35 @@ jobs:
             if [ -f "$APP/$f.json" ]; then echo "  ✓ $f.json $(stat -f%z "$APP/$f.json") B"; else echo "  ✗ 缺 $f.json"; fi
           done
 
+      - name: iPad 模拟器自检
+        run: |
+          set -e
+          DEV=$(xcrun simctl list devices available | grep -E "^ +iPad" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+          echo "模拟器: $DEV"
+          xcrun simctl boot "$DEV" || true
+          xcrun simctl bootstatus "$DEV" -b || true
+          xcodebuild -project Qihuang.xcodeproj -scheme Qihuang \
+            -configuration Debug -destination "id=$DEV" \
+            -derivedDataPath "$GITHUB_WORKSPACE/simbuild" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            -quiet build > /tmp/simbuild.log 2>&1 || { grep -E "error:" /tmp/simbuild.log | head -20; exit 1; }
+          SAPP=$(find "$GITHUB_WORKSPACE/simbuild/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name "*.app" | head -1)
+          echo "sim app: $SAPP"
+          xcrun simctl install "$DEV" "$SAPP"
+          xcrun simctl launch "$DEV" com.zaka.qihuang
+          sleep 25
+          xcrun simctl io "$DEV" screenshot /tmp/shot.png || true
+          DATA=$(xcrun simctl get_app_container "$DEV" com.zaka.qihuang data)
+          echo "---- boot.log ----"
+          cat "$DATA/Documents/boot.log" || echo "NO BOOT LOG"
+          echo "---- 进程 ----"
+          xcrun simctl spawn "$DEV" launchctl list | grep -i qihuang || echo "进程不在（可能崩了）"
+          cp /tmp/shot.png "$GITHUB_WORKSPACE/shot.png" || true
+
       - uses: actions/upload-artifact@v4
         with:
           name: Qihuang-ipa
-          path: Qihuang.ipa
+          path: |
+            Qihuang.ipa
+            shot.png
           retention-days: 5
